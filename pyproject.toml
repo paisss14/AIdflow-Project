@@ -1,0 +1,17 @@
+[project]
+name = "aidflow"
+version = "1.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn>=0.34,<1",
+  "SQLAlchemy>=2.0.44,<2.1",
+  "PyMySQL[rsa]>=1.1,<2",
+  "python-dotenv>=1,<2",
+]
+
+[tool.vercel]
+entrypoint = "backend.main:app"
+
+[tool.vercel.scripts]
+build = "npm --prefix frontend ci && npm --prefix frontend run build"
