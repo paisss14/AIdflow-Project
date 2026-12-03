@@ -28,20 +28,34 @@ from sqlalchemy import (
 from sqlalchemy.engine import URL
 
 load_dotenv(Path(__file__).with_name(".env"), interpolate=False)
-url = os.getenv("AIDFLOW_TEST_DB") or URL.create(
-    "mysql+pymysql",
-    username=os.getenv("MYSQL_USER", "root"),
-    password=os.getenv("MYSQL_PASSWORD", ""),
-    host=os.getenv("MYSQL_HOST", "127.0.0.1"),
-    port=int(os.getenv("MYSQL_PORT", "3306")),
-    database=os.getenv("MYSQL_DATABASE", "aidflow"),
-    query={"charset": "utf8mb4"},
-)
 cloud = os.getenv("AIDFLOW_CLOUD") == "1" or os.getenv("VERCEL") == "1"
-tls = ssl.create_default_context(cadata=os.getenv("MYSQL_SSL_CA_PEM") or None) if cloud else None
+
+
+def normalize_db_url(raw_url: str) -> str:
+    if raw_url.startswith("postgres://"):
+        raw_url = "postgresql+psycopg://" + raw_url[len("postgres://"):]
+    elif raw_url.startswith("postgresql://"):
+        raw_url = "postgresql+psycopg://" + raw_url[len("postgresql://"):]
+    if raw_url.startswith("postgresql+psycopg://") and "sslmode=" not in raw_url:
+        sep = "&" if "?" in raw_url else "?"
+        raw_url += f"{sep}sslmode=require"
+    return raw_url
+
+
+raw_db_url = os.getenv("AIDFLOW_TEST_DB") or os.getenv("DATABASE_URL") or os.getenv("SUPABASE_DB_URL") or ""
+if not raw_db_url:
+    raise RuntimeError(
+        "DATABASE_URL belum diatur. Isi DATABASE_URL dengan connection string PostgreSQL Supabase di backend/.env atau Environment Variables."
+    )
+url = normalize_db_url(raw_db_url)
+connect_args = {"prepare_threshold": None} if url.startswith("postgresql+psycopg://") else {}
 db = create_engine(
-    url, pool_pre_ping=True, pool_size=2, max_overflow=2, pool_recycle=300,
-    connect_args={"ssl": tls} if tls else {},
+    url,
+    pool_pre_ping=True,
+    pool_size=2,
+    max_overflow=2,
+    pool_recycle=300,
+    connect_args=connect_args,
 )
 meta = MetaData()
 
@@ -213,32 +227,24 @@ def provision_accounts(connection, new_database, update_passwords):
 
 @contextmanager
 def seed_connection():
-    if db.dialect.name != "mysql":
+    # Parallel Vercel instances can start against the same empty database.
+    if db.dialect.name == "postgresql":
+        lock_key = int.from_bytes(
+            hashlib.sha256(str(db.url.database or "aidflow").encode()).digest()[:8],
+            "big",
+            signed=True,
+        )
         with db.begin() as connection:
+            connection.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key})
             yield connection
         return
-    # Parallel Vercel instances can start against the same empty database.
-    with db.connect() as connection:
-        lock_name = "aidflow:" + hashlib.sha256(db.url.database.encode()).hexdigest()[:40]
-        args = {"name": lock_name}
-        acquired = connection.execute(text("SELECT GET_LOCK(:name, 25)"), args).scalar()
-        connection.commit()
-        if acquired != 1:
-            raise RuntimeError("Database AidFlow sedang disiapkan. Coba lagi.")
-        try:
-            with connection.begin():
-                yield connection
-        finally:
-            connection.execute(text("SELECT RELEASE_LOCK(:name)"), args)
-            connection.commit()
+    with db.begin() as connection:
+        yield connection
 
 
 def seed(update_passwords=False):
-    if cloud:
-        required = ["MYSQL_HOST", "MYSQL_DATABASE", "MYSQL_USER", "MYSQL_PASSWORD"]
-        missing = [key for key in required if not os.getenv(key)]
-        if missing:
-            raise RuntimeError("Environment Variables MySQL belum lengkap: " + ", ".join(missing))
+    if cloud and not (os.getenv("DATABASE_URL") or os.getenv("SUPABASE_DB_URL")):
+        raise RuntimeError("Environment Variable DATABASE_URL Supabase belum diisi.")
     with seed_connection() as c:
         meta.create_all(c)
         new_database = not c.execute(select(locks.c.id)).first()
@@ -311,6 +317,14 @@ def seed(update_passwords=False):
             for item_id, q in [(1, kg), (2, dus)]:
                 insert(c, lines, allocation=al, item=item_id, quantity=q, delivered=q)
                 insert(c, details, delivery=did, item=item_id, quantity=q)
+        if c.dialect.name == "postgresql":
+            for tbl in (people, assess, stock, locks):
+                c.execute(
+                    text(
+                        f"SELECT setval(pg_get_serial_sequence('{tbl.name}', 'id'), "
+                        f"COALESCE((SELECT MAX(id) FROM {tbl.name}), 1))"
+                    )
+                )
         # Kunjungan baru dapat dinilai dari halaman Prioritas dan alokasi.
         for p, r, i, n, kg, dus in [(1, 90, 80, 80, 10, 2), (2, 80, 60, 70, 8, 1)]:
             insert(
@@ -562,12 +576,26 @@ def action(action: str, v: dict, aidflow: str = Cookie(default="")):
                 fail("Hanya draf yang dapat dihapus.")
             c.execute(assess.delete().where(assess.c.id == i))
         elif action == "sync":
-            c.execute(people.update().where(people.c.synced == 0).values(synced=1))
-            c.execute(
-                assess.update()
-                .where(assess.c.state == "Antrean")
-                .values(state="Tersinkron")
-            )
+            p_id = integer(v, "person", 1) if v.get("person") else None
+            if p_id:
+                one(c, people, p_id)
+                c.execute(
+                    people.update()
+                    .where(people.c.id == p_id, people.c.synced == 0)
+                    .values(synced=1)
+                )
+                c.execute(
+                    assess.update()
+                    .where(assess.c.person == p_id, assess.c.state == "Antrean")
+                    .values(state="Tersinkron")
+                )
+            else:
+                c.execute(people.update().where(people.c.synced == 0).values(synced=1))
+                c.execute(
+                    assess.update()
+                    .where(assess.c.state == "Antrean")
+                    .values(state="Tersinkron")
+                )
         elif action == "score":
             latest = {
                 a["person"]: a for a in rows(c, assess) if a["state"] == "Tersinkron"

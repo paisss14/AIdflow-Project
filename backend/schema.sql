@@ -1,1 +1,2 @@
-CREATE DATABASE IF NOT EXISTS aidflow_uas CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+-- AidFlow menggunakan PostgreSQL (Supabase).
+-- Tabel dibuat otomatis oleh SQLAlchemy (meta.create_all) saat setup_db.py atau aplikasi dijalankan.
