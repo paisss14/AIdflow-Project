@@ -39,7 +39,7 @@ export function BerandaPage({
       tasks.push({
         key: `deliver-${al.id}`,
         activity: "Siapkan penyerahan",
-        recipient: `${code("AL", al.id)} · ${person(al.person)}`,
+        recipient: person(al.person),
         status: "Siap diserahkan",
         onClick: () => go("Penyerahan", "", { allocId: al.id }),
       });

@@ -154,7 +154,8 @@ p {
   color: #5a736d;
 }
 .card,
-.metrics button {
+.metrics button,
+.metrics .metric-card {
   background: white;
   border: 1px solid #dae4de;
   border-radius: 12px;
@@ -182,9 +183,11 @@ p {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 15px;
 }
-.metrics button {
+.metrics button,
+.metrics .metric-card {
   margin: 8px 0 0;
   color: #516964;
+  font-weight: 600;
 }
 .metrics strong {
   display: block;
@@ -533,7 +536,8 @@ form .primary {
   .metrics {
     gap: 6px;
   }
-  .metrics button {
+  .metrics button,
+  .metrics .metric-card {
     padding: 10px;
     font-size: 12px;
   }

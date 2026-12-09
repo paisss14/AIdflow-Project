@@ -385,24 +385,24 @@ export function SinkronisasiPage({ state, helpers, pendingCount, onSync, busy })
       <p className="page-sub">Periksa perubahan lokal sebelum mengirim.</p>
       {simError && <p role="alert">{simError}</p>}
       <div className="metrics">
-        <button type="button" disabled>
+        <div className="metric-card">
           <span className="metric-top">
             <span>Sudah tersinkron</span>
           </span>
           <strong>{syncedTotal}</strong>
-        </button>
-        <button type="button" disabled>
+        </div>
+        <div className="metric-card">
           <span className="metric-top">
             <span>Antrean</span>
           </span>
           <strong>{pendingCount} perubahan</strong>
-        </button>
-        <button type="button" disabled>
+        </div>
+        <div className="metric-card">
           <span className="metric-top">
             <span>Terakhir sinkron</span>
           </span>
           <strong>{lastSync}</strong>
-        </button>
+        </div>
       </div>
       <Card title="Antrean pengiriman">
         <Table
