@@ -47,10 +47,12 @@ export function Table({
   rows,
   onRow,
   renderExpanded,
+  showArrow = false,
   empty = "Belum ada data.",
 }) {
   const [expandedId, setExpandedId] = useState(null);
   const clickable = Boolean(renderExpanded || onRow);
+  const hasArrow = showArrow || Boolean(onRow && !renderExpanded);
 
   const handleRowClick = (id) => {
     if (renderExpanded) {
@@ -68,6 +70,7 @@ export function Table({
             {heads.map((h) => (
               <th key={h}>{h}</th>
             ))}
+            {hasArrow && <th aria-label="Aksi" />}
           </tr>
         </thead>
         <tbody>
@@ -97,10 +100,15 @@ export function Table({
                   {cells.map((c, i) => (
                     <td key={i}>{c}</td>
                   ))}
+                  {hasArrow && (
+                    <td className="row-chevron" aria-hidden="true">
+                      &rsaquo;
+                    </td>
+                  )}
                 </tr>
                 {isExpanded && (
                   <tr className="expanded-row">
-                    <td colSpan={heads.length}>
+                    <td colSpan={heads.length + (hasArrow ? 1 : 0)}>
                       <div className="expanded-panel">{renderExpanded(id)}</div>
                     </td>
                   </tr>
@@ -119,13 +127,15 @@ export function Table({
 export function Card({ title, subtitle, action, children }) {
   return (
     <section className="card">
-      <div className="card-head">
-        <div>
-          <h2>{title}</h2>
-          {subtitle && <p className="hint">{subtitle}</p>}
+      {(title || subtitle || action) && (
+        <div className="card-head">
+          <div>
+            {title && <h2>{title}</h2>}
+            {subtitle && <p className="hint">{subtitle}</p>}
+          </div>
+          {action}
         </div>
-        {action}
-      </div>
+      )}
       {children}
     </section>
   );
@@ -136,7 +146,9 @@ export function Badge({ s }) {
     <span
       className={
         "badge " +
-        (/Gagal|revisi|Menipis|Sebagian|Antrean|Draf/.test(s) ? "warm" : "")
+        (/Gagal|revisi|Menipis|Sebagian|Antrean|Draf|Menunggu|Belum diisi/.test(s)
+          ? "warm"
+          : "")
       }
     >
       {s}
@@ -156,6 +168,23 @@ export function DetailGrid({ items }) {
           </div>
         ))}
     </div>
+  );
+}
+
+export function KeyValueList({ title, items, note }) {
+  return (
+    <section className="kv-section">
+      {title && <h2>{title}</h2>}
+      <div className="kv-list">
+        {items.map(([label, val]) => (
+          <div key={label} className="kv-row">
+            <span className="kv-label">{label}</span>
+            <span className="kv-val">{val}</span>
+          </div>
+        ))}
+      </div>
+      {note && <p className="sub-note">{note}</p>}
+    </section>
   );
 }
 

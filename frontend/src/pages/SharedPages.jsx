@@ -7,10 +7,99 @@ export function BerandaPage({
   metrics,
   ready,
   allocations,
+  assessments = [],
+  recipients = [],
+  helpers,
   regions,
   go,
   allocTable,
 }) {
+  if (staff && helpers) {
+    const { person } = helpers;
+    const latestAssessByPerson = new Map();
+    for (const a of assessments) {
+      latestAssessByPerson.set(a.person, a);
+    }
+    const usedAssessIds = new Set(allocations.map((a) => a.assessment));
+
+    const tasks = [];
+    for (const a of latestAssessByPerson.values()) {
+      if (!usedAssessIds.has(a.id)) {
+        tasks.push({
+          key: `assess-${a.id}`,
+          activity: "Periksa asesmen",
+          recipient: person(a.person),
+          status: a.state === "Draf" ? "Draf" : "Tersimpan",
+          onClick: () =>
+            go("Asesmen", "", { personId: a.person, assessmentId: a.id }),
+        });
+      }
+    }
+    for (const al of ready) {
+      tasks.push({
+        key: `deliver-${al.id}`,
+        activity: "Siapkan penyerahan",
+        recipient: `${code("AL", al.id)} · ${person(al.person)}`,
+        status: "Siap diserahkan",
+        onClick: () => go("Penyerahan", "", { allocId: al.id }),
+      });
+    }
+
+    if (!tasks.length && recipients.length) {
+      const first = recipients[0];
+      tasks.push({
+        key: `assess-person-${first.id}`,
+        activity: "Periksa asesmen",
+        recipient: first.name,
+        status: "Tersimpan",
+        onClick: () => go("Asesmen", "", { personId: first.id }),
+      });
+    }
+
+    return (
+      <>
+        <p className="sub">
+          Ringkasan operasional bantuan masyarakat
+          {regions.length ? ` · Wilayah aktif: ${regions.join(", ")}` : ""}
+        </p>
+        <div className="metrics">
+          {metrics.map(([title, val, targetPage, targetFilter]) => (
+            <button
+              key={title}
+              type="button"
+              onClick={() => go(targetPage, targetFilter || "")}
+            >
+              <span className="metric-top">
+                <span>{title}</span>
+                <span className="metric-arrow" aria-hidden="true">
+                  &rsaquo;
+                </span>
+              </span>
+              <strong>{val}</strong>
+            </button>
+          ))}
+        </div>
+        <Card title="Pekerjaan hari ini">
+          <Table
+            heads={["Kegiatan", "Penerima", "Status"]}
+            showArrow
+            rows={tasks.map((t) => [
+              t.key,
+              t.activity,
+              t.recipient,
+              <Badge s={t.status} />,
+            ])}
+            onRow={(key) => {
+              const found = tasks.find((t) => t.key === key);
+              if (found) found.onClick();
+            }}
+            empty="Tidak ada pekerjaan tertunda hari ini."
+          />
+        </Card>
+      </>
+    );
+  }
+
   return (
     <>
       <p className="sub">
@@ -19,31 +108,96 @@ export function BerandaPage({
       </p>
       <div className="metrics">
         {metrics.map(([title, val, targetPage, targetFilter]) => (
-          <button key={title} onClick={() => go(targetPage, targetFilter || "")}>
+          <button
+            key={title}
+            type="button"
+            onClick={() => go(targetPage, targetFilter || "")}
+          >
             <span className="metric-top">
               <span>{title}</span>
-              <span className="metric-arrow" aria-hidden="true">→</span>
+              <span className="metric-arrow" aria-hidden="true">
+                →
+              </span>
             </span>
             <strong>{val}</strong>
           </button>
         ))}
       </div>
       <Card
-        title={staff ? "Penyerahan siap dicatat" : "Alokasi terbaru"}
+        title="Alokasi terbaru"
         subtitle="Klik salah satu baris untuk membuka pilihan aksi."
       >
-        {allocTable(staff ? ready : allocations.slice().reverse().slice(0, 10))}
+        {allocTable(allocations.slice().reverse().slice(0, 10))}
       </Card>
     </>
   );
 }
 
-export function RiwayatPage({ state, helpers, onOpenTransaction }) {
+export function RiwayatPage({ state, helpers, staff, onOpenTransaction }) {
   const [monthFilter, setMonthFilter] = useState("");
+  const [showPicker, setShowPicker] = useState(false);
   const { person } = helpers;
   const filtered = state.deliveries.filter((d) =>
     !monthFilter ? true : d.day.startsWith(monthFilter),
   );
+
+  if (staff) {
+    return (
+      <>
+        <h1>Riwayat penerimaan</h1>
+        <p className="page-sub">Penyerahan bantuan yang sudah tercatat.</p>
+        <Card title="Transaksi selesai">
+          <Table
+            heads={["Penerima", "Tanggal", "Status"]}
+            showArrow
+            rows={filtered
+              .slice()
+              .reverse()
+              .map((d) => {
+                const al = state.allocations.find((a) => a.id === d.allocation);
+                return [
+                  d.id,
+                  al ? person(al.person) : "—",
+                  d.day,
+                  <Badge s={d.state} />,
+                ];
+              })}
+            onRow={(id) => onOpenTransaction(id)}
+            empty="Belum ada transaksi penyerahan pada periode ini."
+          />
+        </Card>
+        <div className="page-actions">
+          {!showPicker ? (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => setShowPicker(true)}
+            >
+              Pilih periode
+            </button>
+          ) : (
+            <div className="toolbar">
+              <label className="inline-label">
+                Periode
+                <input
+                  type="month"
+                  value={monthFilter}
+                  onChange={(e) => setMonthFilter(e.target.value)}
+                />
+              </label>
+              {monthFilter && (
+                <ActionButton
+                  label="Tampilkan semua"
+                  onClick={() => setMonthFilter("")}
+                />
+              )}
+              <ActionButton label="Tutup" onClick={() => setShowPicker(false)} />
+            </div>
+          )}
+        </div>
+      </>
+    );
+  }
 
   return (
     <Card
@@ -60,7 +214,10 @@ export function RiwayatPage({ state, helpers, onOpenTransaction }) {
           />
         </label>
         {monthFilter && (
-          <ActionButton label="Tampilkan semua" onClick={() => setMonthFilter("")} />
+          <ActionButton
+            label="Tampilkan semua"
+            onClick={() => setMonthFilter("")}
+          />
         )}
       </div>
       <Table

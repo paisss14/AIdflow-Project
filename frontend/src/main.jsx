@@ -37,6 +37,15 @@ const PAGE_TO_HASH = Object.fromEntries(
   Object.entries(ROUTE_MAP).map(([hash, label]) => [label, hash]),
 );
 
+const PETUGAS_CUSTOM_HEADERS = new Set([
+  "Data masyarakat",
+  "Asesmen",
+  "Sinkronisasi",
+  "Revisi alokasi",
+  "Penyerahan",
+  "Riwayat",
+]);
+
 function readHashPage(nav) {
   const hash = window.location.hash.replace(/^#\/?/, "");
   const page = ROUTE_MAP[hash];
@@ -48,6 +57,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState("Beranda");
   const [pageFilter, setPageFilter] = useState("");
+  const [pageDetail, setPageDetail] = useState(null);
   const [modal, setModal] = useState(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -87,7 +97,10 @@ function App() {
     const navList = staffRole
       ? ["Beranda", "Data masyarakat", "Asesmen", "Sinkronisasi", "Revisi alokasi", "Penyerahan", "Riwayat"]
       : ["Beranda", "Prioritas & alokasi", "Stok bantuan", "Distribusi", "Riwayat", "Laporan & arsip"];
-    const onHashChange = () => setPage(readHashPage(navList));
+    const onHashChange = () => {
+      setPage(readHashPage(navList));
+      setPageDetail(null);
+    };
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, [state]);
@@ -100,6 +113,7 @@ function App() {
           await refresh();
           window.location.hash = "#/beranda";
           setPage("Beranda");
+          setPageDetail(null);
           setNotice("");
           setError("");
         }}
@@ -130,12 +144,13 @@ function App() {
         "Laporan & arsip",
       ];
 
-  const go = (targetPage, initialFilter = "") => {
+  const go = (targetPage, initialFilter = "", detail = null) => {
     refresh().catch((e) => setError(e.message));
     const hash = PAGE_TO_HASH[targetPage] || "beranda";
     window.location.hash = "#/" + hash;
     setPage(targetPage);
     setPageFilter(initialFilter);
+    setPageDetail(detail);
     setModal(null);
     setError("");
     setNotice("");
@@ -146,8 +161,13 @@ function App() {
     setModal({ title, content });
   };
 
-  const runAction = async (action, data, successMessage = "Perubahan tersimpan.") => {
-    if (busy) return;
+  const runAction = async (
+    action,
+    data,
+    successMessage = "Perubahan tersimpan.",
+    afterSuccess,
+  ) => {
+    if (busy) return false;
     setBusy(true);
     setError("");
     try {
@@ -163,8 +183,11 @@ function App() {
       setModal(null);
       submissionRef.current = {};
       setNotice(successMessage);
+      afterSuccess?.();
+      return true;
     } catch (e) {
       setError(e.message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -182,7 +205,7 @@ function App() {
       />,
     );
 
-  const openConfirmModal = (title, message, action, data) =>
+  const openConfirmModal = (title, message, action, data, afterSuccess) =>
     openModal(
       title,
       <>
@@ -192,7 +215,7 @@ function App() {
             type="button"
             className="primary"
             disabled={busy}
-            onClick={() => runAction(action, data)}
+            onClick={() => runAction(action, data, "Perubahan tersimpan.", afterSuccess)}
           >
             {title}
           </button>
@@ -202,82 +225,6 @@ function App() {
         </div>
       </>,
     );
-
-  const openEditablePerson = (p) =>
-    openFormModal(
-      p ? "Ubah identitas" : "Tambah masyarakat",
-      [
-        field("name", "Nama lengkap", "text", p?.name || ""),
-        field("region", "Wilayah", "text", p?.region || "Sukamaju"),
-        field("members", "Jumlah anggota keluarga", "number", p?.members || 1, {
-          min: 1,
-          max: 999,
-        }),
-        field("condition", "Kondisi terdampak", "text", p?.condition || "", {
-          optional: true,
-        }),
-      ],
-      "person-save",
-      p ? { id: p.id } : {},
-    );
-
-  function openProfileModal(id) {
-    const p = state.recipients.find((x) => x.id === id);
-    if (!p) return;
-    const personAssessments = state.assessments.filter((x) => x.person === id);
-    openModal(
-      p.name,
-      <>
-        <DetailGrid
-          items={[
-            ["ID Penerima", code("M", id)],
-            ["Wilayah", p.region],
-            ["Anggota keluarga", `${p.members} orang`],
-            ["Status sinkron", <Badge s={p.synced ? "Tersinkron" : "Antrean"} />],
-            ["Kondisi", p.condition || "—"],
-          ]}
-        />
-        <h3>Riwayat asesmen ({personAssessments.length})</h3>
-        {personAssessments.length ? (
-          personAssessments.map((x) => (
-            <p key={x.id}>
-              {x.rice} kg beras · {x.water} dus air · <Badge s={x.state} />
-            </p>
-          ))
-        ) : (
-          <p className="hint">Belum ada asesmen untuk penerima ini.</p>
-        )}
-        <div className="actions">
-          <button
-            type="button"
-            className="primary"
-            onClick={() => openEditablePerson(p)}
-          >
-            Ubah identitas
-          </button>
-          <button
-            type="button"
-            onClick={() => openAssessmentForm(null, id)}
-          >
-            + Isi asesmen
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              openConfirmModal(
-                "Hapus data penerima",
-                `Hapus ${p.name} dari daftar penerima? Data terkait akan diperiksa.`,
-                "person-delete",
-                { id },
-              )
-            }
-          >
-            Hapus data penerima
-          </button>
-        </div>
-      </>,
-    );
-  }
 
   function openAssessmentForm(a, personId) {
     openModal(
@@ -314,50 +261,6 @@ function App() {
     );
   }
 
-  function openAssessmentDetail(id) {
-    const a = state.assessments.find((x) => x.id === id);
-    if (!a) return;
-    openModal(
-      "Hasil asesmen · " + person(a.person),
-      <>
-        <DetailGrid
-          items={[
-            ["Status", <Badge s={a.state} />],
-            ["Kerentanan", `${a.risk} / 100`],
-            ["Dampak", `${a.impact} / 100`],
-            ["Kebutuhan", `${a.need} / 100`],
-            ["Usulan beras", `${a.rice} kg`],
-            ["Usulan air minum", `${a.water} dus`],
-          ]}
-        />
-        {a.state === "Draf" && (
-          <div className="actions">
-            <button
-              type="button"
-              className="primary"
-              onClick={() => openAssessmentForm(a, a.person)}
-            >
-              Ubah draf
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                openConfirmModal(
-                  "Hapus draf",
-                  "Hapus draf asesmen ini secara permanen?",
-                  "assess-delete",
-                  { id },
-                )
-              }
-            >
-              Hapus draf
-            </button>
-          </div>
-        )}
-      </>,
-    );
-  }
-
   const pendingCount =
     state.recipients.filter((x) => !x.synced).length +
     state.assessments.filter((x) => x.state === "Antrean").length;
@@ -371,60 +274,139 @@ function App() {
 
   const openReviseForm = (a) => {
     const ls = lines(a);
-    openFormModal(
+    openModal(
       "Revisi alokasi · " + person(a.person),
-      [
-        count("rice", "Beras (kg)", ls.find((l) => l.item === 1)?.quantity || 0),
-        count("water", "Air minum (dus)", ls.find((l) => l.item === 2)?.quantity || 0),
-        field("reply", "Alasan perubahan"),
-      ],
-      "revise",
-      { id: a.id },
-      "Kirim revisi",
-      a.note ? `Catatan Pengelola: "${a.note}"` : "",
+      <>
+        <p className="hint" style={{ marginBottom: 4 }}>
+          <strong>Catatan pengelola</strong>
+        </p>
+        <p style={{ marginTop: 0, marginBottom: 16 }}>
+          {a.note || "Periksa kembali jumlah bantuan sesuai hasil kunjungan."}
+        </p>
+        <Form
+          fields={[
+            count("rice", "Usulan beras baru (kg)", ls.find((l) => l.item === 1)?.quantity || 0),
+            count("water", "Usulan air minum baru (dus)", ls.find((l) => l.item === 2)?.quantity || 0),
+            field("reply", "Alasan perubahan", "text", a.reply || "", {
+              placeholder: "Contoh: Penyesuaian anggota keluarga di lapangan",
+            }),
+          ]}
+          label="Kirim revisi"
+          busy={busy}
+          submit={(v) => runAction("revise", { id: a.id, ...v }, "Usulan revisi terkirim.")}
+        />
+      </>,
     );
   };
 
-  const openDeliverForm = (a) => {
+  const openCompleteDeliverModal = (a) => {
     const remRice = remaining(a, 1);
     const remWater = remaining(a, 2);
+    const todayIso = new Date().toLocaleDateString("sv-SE");
     openModal(
-      "Catat penyerahan · " + person(a.person),
-      <Form
-        hint="Isi jumlah yang diserahkan sekarang. Jika gagal/tidak bisa diserahkan, isi kedua jumlah dengan 0 lalu tulis alasannya."
-        fields={[
-          count("rice", `Beras diserahkan (maks ${remRice} kg)`, remRice, remRice),
-          count("water", `Air diserahkan (maks ${remWater} dus)`, remWater, remWater),
-          field(
-            "day",
-            "Tanggal penyerahan",
-            "date",
-            new Date().toLocaleDateString("sv-SE"),
-          ),
-          field("proof", "Referensi bukti serah terima (wajib jika jumlah > 0)", "text", "", {
-            optional: true,
-            placeholder: "Contoh: BAST-2026-12-01",
-          }),
-          field("reason", "Alasan gagal (wajib jika kedua jumlah = 0)", "text", "", {
-            optional: true,
-            placeholder: "Contoh: Akses jalan terputus",
-          }),
-        ]}
-        label="Simpan penyerahan"
-        busy={busy}
-        submit={(v) => {
-          const total = Number(v.rice || 0) + Number(v.water || 0);
-          if (total > 0 && !String(v.proof || "").trim()) {
-            setError("Referensi bukti serah terima wajib diisi jika ada barang yang diserahkan.");
-            return;
-          }
-          if (total === 0 && !String(v.reason || "").trim()) {
-            setError("Alasan gagal wajib diisi jika kedua jumlah bantuan adalah 0.");
-            return;
-          }
-          runAction("deliver", { id: a.id, ...v });
-        }}
-      />,
+      "Penyerahan lengkap",
+      <>
+        <p>
+          {person(a.person)} menerima beras {remRice} kg dan air {remWater} dus.
+        </p>
+        <Form
+          fields={[
+            field("day", "Tanggal penyerahan", "date", todayIso),
+            field("proof", "Referensi bukti serah terima", "text", "", {
+              placeholder: "Contoh: BAST-2026-12-01",
+            }),
+          ]}
+          label="Lihat riwayat"
+          busy={busy}
+          submit={(v) => {
+            if (!String(v.proof || "").trim()) {
+              setError("Referensi bukti serah terima wajib diisi.");
+              return;
+            }
+            runAction(
+              "deliver",
+              { id: a.id, rice: remRice, water: remWater, ...v },
+              "Penyerahan lengkap tercatat.",
+              () => go("Riwayat"),
+            );
+          }}
+        />
+      </>,
+    );
+  };
+
+  const openPartialDeliverModal = (a) => {
+    const remRice = remaining(a, 1);
+    const remWater = remaining(a, 2);
+    const todayIso = new Date().toLocaleDateString("sv-SE");
+    openModal(
+      "Penyerahan sebagian",
+      <>
+        <p>
+          Stok berkurang sesuai jumlah yang diserahkan untuk {person(a.person)}.
+        </p>
+        <Form
+          fields={[
+            count("rice", `Beras diserahkan (maks ${remRice} kg)`, remRice, remRice),
+            count("water", `Air diserahkan (maks ${remWater} dus)`, remWater, remWater),
+            field("day", "Tanggal penyerahan", "date", todayIso),
+            field("proof", "Referensi bukti serah terima", "text", "", {
+              placeholder: "Contoh: BAST-2026-12-01",
+            }),
+          ]}
+          label="Simpan penyerahan"
+          busy={busy}
+          submit={(v) => {
+            const total = Number(v.rice || 0) + Number(v.water || 0);
+            if (total <= 0) {
+              setError("Untuk penyerahan sebagian, isi minimal satu bantuan > 0.");
+              return;
+            }
+            if (!String(v.proof || "").trim()) {
+              setError("Referensi bukti serah terima wajib diisi.");
+              return;
+            }
+            runAction(
+              "deliver",
+              { id: a.id, ...v },
+              "Penyerahan sebagian tercatat.",
+              () => setPageDetail(null),
+            );
+          }}
+        />
+      </>,
+    );
+  };
+
+  const openFailDeliverModal = (a) => {
+    const todayIso = new Date().toLocaleDateString("sv-SE");
+    openModal(
+      "Catat penyebab kegagalan",
+      <>
+        <p>Jumlah diserahkan · 0 ({person(a.person)})</p>
+        <Form
+          fields={[
+            field("reason", "Penyebab kegagalan", "text", "", {
+              placeholder: "Contoh: Penerima tidak berada di lokasi / stok tidak cukup",
+            }),
+            field("day", "Tanggal kunjungan", "date", todayIso),
+          ]}
+          label="Simpan kegagalan"
+          busy={busy}
+          submit={(v) => {
+            if (!String(v.reason || "").trim()) {
+              setError("Penyebab kegagalan wajib diisi.");
+              return;
+            }
+            runAction(
+              "deliver",
+              { id: a.id, rice: 0, water: 0, day: v.day, reason: v.reason },
+              "Kegagalan penyerahan tercatat.",
+              () => setPageDetail(null),
+            );
+          }}
+        />
+      </>,
     );
   };
 
@@ -484,24 +466,6 @@ function App() {
                 Minta revisi
               </button>
             </>
-          )}
-          {staff && a.state === "Perlu revisi" && (
-            <button
-              type="button"
-              className="primary"
-              onClick={() => openReviseForm(a)}
-            >
-              Kirim usulan revisi
-            </button>
-          )}
-          {staff && readyAllocations.some((x) => x.id === id) && (
-            <button
-              type="button"
-              className="primary"
-              onClick={() => openDeliverForm(a)}
-            >
-              Catat penyerahan
-            </button>
           )}
           {!staff &&
             ["Sebagian", "Gagal", "Dijadwalkan ulang"].includes(a.state) && (
@@ -682,16 +646,9 @@ function App() {
             </span>
             <div className="row-actions">
               <ActionButton
-                label={staff ? "Detail" : "Tinjau"}
+                label="Tinjau"
                 onClick={() => openAllocationModal(a.id)}
               />
-              {staff && readyAllocations.some((x) => x.id === a.id) && (
-                <ActionButton
-                  label="Catat penyerahan"
-                  primary
-                  onClick={() => openDeliverForm(a)}
-                />
-              )}
               {!staff && ["Usulan", "Direvisi"].includes(a.state) && (
                 <>
                   <ActionButton
@@ -728,9 +685,9 @@ function App() {
 
   const metrics = staff
     ? [
-        ["Penerima terdata", state.recipients.length, "Data masyarakat"],
-        ["Menunggu sinkronisasi", pendingCount, "Sinkronisasi"],
-        ["Alokasi perlu revisi", revisionAllocations.length, "Revisi alokasi"],
+        ["Penerima terdata", `${state.recipients.length} keluarga`, "Data masyarakat"],
+        ["Menunggu sinkronisasi", `${pendingCount} perubahan`, "Sinkronisasi"],
+        ["Alokasi perlu revisi", `${revisionAllocations.length} catatan`, "Revisi alokasi"],
       ]
     : [
         [
@@ -750,6 +707,7 @@ function App() {
       ];
 
   const activeRegions = [...new Set(state.recipients.map((p) => p.region))];
+  const showShellHeading = !(staff && PETUGAS_CUSTOM_HEADERS.has(page));
 
   return (
     <div className="app">
@@ -785,7 +743,13 @@ function App() {
       <main>
         <header>
           <div>
-            AidFlow <span>/</span> {state.user.role} <span>/</span> {page}
+            AidFlow <span>/</span> {state.user.role}
+            {showShellHeading && (
+              <>
+                {" "}
+                <span>/</span> {page}
+              </>
+            )}
           </div>
           <div className="header-right">
             <ActionButton
@@ -799,11 +763,13 @@ function App() {
             <em>{state.user.login}</em>
           </div>
         </header>
-        <h1>
-          {page === "Beranda"
-            ? "Beranda " + state.user.role.toLowerCase()
-            : page}
-        </h1>
+        {showShellHeading && (
+          <h1>
+            {page === "Beranda"
+              ? "Beranda " + state.user.role.toLowerCase()
+              : page}
+          </h1>
+        )}
         {notice && (
           <p className="message" role="status">
             {notice}
@@ -817,6 +783,9 @@ function App() {
             metrics={metrics}
             ready={readyAllocations}
             allocations={state.allocations}
+            assessments={state.assessments}
+            recipients={state.recipients}
+            helpers={helpers}
             regions={activeRegions}
             go={go}
             allocTable={allocTable}
@@ -826,16 +795,17 @@ function App() {
         {page === "Data masyarakat" && (
           <DataMasyarakatPage
             state={state}
-            onAdd={() => openEditablePerson(null)}
-            onEdit={(p) => openEditablePerson(p)}
-            onProfile={openProfileModal}
-            onStartAssess={(personId) => openAssessmentForm(null, personId)}
-            onDeletePerson={(p) =>
+            busy={busy}
+            onSavePerson={(payload) =>
+              runAction("person-save", payload, "Data penerima tersimpan.")
+            }
+            onDeletePerson={(p, onDeleted) =>
               openConfirmModal(
                 "Hapus data penerima",
                 `Hapus ${p.name} dari daftar penerima? Data terkait akan diperiksa.`,
                 "person-delete",
                 { id: p.id },
+                onDeleted,
               )
             }
           />
@@ -844,19 +814,10 @@ function App() {
         {page === "Asesmen" && (
           <AsesmenPage
             state={state}
-            helpers={helpers}
-            onStartAssess={(personId) => openAssessmentForm(null, personId)}
-            onEditDraft={(a) => openAssessmentForm(a, a.person)}
-            onDeleteDraft={(id) =>
-              openConfirmModal(
-                "Hapus draf",
-                "Hapus draf asesmen ini?",
-                "assess-delete",
-                { id },
-              )
-            }
-            onViewAssessment={openAssessmentDetail}
-            onProfile={openProfileModal}
+            initialDetail={pageDetail}
+            onClearDetail={() => setPageDetail(null)}
+            onBackHome={() => go("Beranda")}
+            onOpenAssessForm={(a, personId) => openAssessmentForm(a, personId)}
           />
         )}
 
@@ -882,7 +843,6 @@ function App() {
           <RevisiAlokasiPage
             allocations={revisionAllocations}
             helpers={helpers}
-            onReview={openAllocationModal}
             onRevise={openReviseForm}
           />
         )}
@@ -891,8 +851,12 @@ function App() {
           <PenyerahanPage
             allocations={readyAllocations}
             helpers={helpers}
-            onReview={openAllocationModal}
-            onDeliver={openDeliverForm}
+            initialDetail={pageDetail}
+            onClearDetail={() => setPageDetail(null)}
+            onBackHome={() => go("Beranda")}
+            onOpenCompleteModal={openCompleteDeliverModal}
+            onOpenPartialModal={openPartialDeliverModal}
+            onOpenFailModal={openFailDeliverModal}
           />
         )}
 
@@ -1003,6 +967,7 @@ function App() {
           <RiwayatPage
             state={state}
             helpers={helpers}
+            staff={staff}
             onOpenTransaction={openTransactionModal}
           />
         )}
