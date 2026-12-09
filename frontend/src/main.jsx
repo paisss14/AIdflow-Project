@@ -26,11 +26,11 @@ const ROUTE_MAP = {
   sinkronisasi: "Sinkronisasi",
   revisi: "Revisi alokasi",
   penyerahan: "Penyerahan",
-  prioritas: "Prioritas & alokasi",
+  prioritas: "Prioritas dan rekomendasi",
   stok: "Stok bantuan",
   distribusi: "Distribusi",
   riwayat: "Riwayat",
-  laporan: "Laporan & arsip",
+  laporan: "Arsip laporan",
 };
 
 const PAGE_TO_HASH = Object.fromEntries(
@@ -44,6 +44,13 @@ const PETUGAS_CUSTOM_HEADERS = new Set([
   "Revisi alokasi",
   "Penyerahan",
   "Riwayat",
+]);
+
+const PENGELOLA_CUSTOM_HEADERS = new Set([
+  "Prioritas dan rekomendasi",
+  "Stok bantuan",
+  "Distribusi",
+  "Arsip laporan",
 ]);
 
 function readHashPage(nav) {
@@ -76,7 +83,7 @@ function App() {
         const staffRole = next.user.role === "Petugas";
         const navList = staffRole
           ? ["Beranda", "Data masyarakat", "Asesmen", "Sinkronisasi", "Revisi alokasi", "Penyerahan", "Riwayat"]
-          : ["Beranda", "Prioritas & alokasi", "Stok bantuan", "Distribusi", "Riwayat", "Laporan & arsip"];
+          : ["Beranda", "Prioritas dan rekomendasi", "Stok bantuan", "Distribusi", "Arsip laporan"];
         setPage(readHashPage(navList));
       })
       .catch(() => {})
@@ -96,7 +103,7 @@ function App() {
     const staffRole = state.user.role === "Petugas";
     const navList = staffRole
       ? ["Beranda", "Data masyarakat", "Asesmen", "Sinkronisasi", "Revisi alokasi", "Penyerahan", "Riwayat"]
-      : ["Beranda", "Prioritas & alokasi", "Stok bantuan", "Distribusi", "Riwayat", "Laporan & arsip"];
+      : ["Beranda", "Prioritas dan rekomendasi", "Stok bantuan", "Distribusi", "Arsip laporan"];
     const onHashChange = () => {
       setPage(readHashPage(navList));
       setPageDetail(null);
@@ -123,7 +130,7 @@ function App() {
 
   const staff = state.user.role === "Petugas";
   const helpers = createHelpers(state);
-  const { person, item, lines, desc, remaining } = helpers;
+  const { person, lines, desc, remaining } = helpers;
 
   const nav = staff
     ? [
@@ -137,11 +144,10 @@ function App() {
       ]
     : [
         "Beranda",
-        "Prioritas & alokasi",
+        "Prioritas dan rekomendasi",
         "Stok bantuan",
         "Distribusi",
-        "Riwayat",
-        "Laporan & arsip",
+        "Arsip laporan",
       ];
 
   const go = (targetPage, initialFilter = "", detail = null) => {
@@ -410,83 +416,281 @@ function App() {
     );
   };
 
-  function openAllocationModal(id) {
-    const a = state.allocations.find((x) => x.id === id);
-    if (!a) return;
+  const openApproveWithModal = async (a) => {
     const ls = lines(a);
-    const followups = state.deliveries.filter((d) => d.allocation === id && d.followup);
-    openModal(
-      "Tinjau alokasi · " + person(a.person),
-      <>
-        <DetailGrid
-          items={[
-            ["Kode alokasi", code("AL", id)],
-            ["Skor prioritas", a.score],
-            ["Status", <Badge s={a.state} />],
-            ["Usulan bantuan", desc(ls, "quantity")],
-            ["Sudah diserahkan", desc(ls, "delivered")],
-            ["Catatan Pengelola", a.note],
-            ["Jawaban Petugas", a.reply],
-          ]}
-        />
-        {followups.map((d) => (
-          <p key={d.id}>
-            <strong>Tindak lanjut Pengelola:</strong> {d.followup}
+    const ok = await runAction(
+      "approve",
+      { id: a.id },
+      "Alokasi disetujui. Stok sudah dicadangkan.",
+    );
+    if (ok) {
+      openModal(
+        "Alokasi disetujui",
+        <>
+          <p>
+            {person(a.person)} · {desc(ls, "quantity")}
           </p>
-        ))}
+          <p className="hint" style={{ marginBottom: 18 }}>
+            Stok dicadangkan. Stok fisik berkurang saat diserahkan.
+          </p>
+          <div className="actions">
+            <button
+              type="button"
+              className="primary"
+              onClick={() => go("Distribusi")}
+            >
+              Pantau distribusi
+            </button>
+          </div>
+        </>,
+      );
+    }
+  };
+
+  const openRequestRevisionModal = (a) => {
+    openModal(
+      "Minta revisi · " + person(a.person),
+      <Form
+        fields={[
+          field("note", "Catatan untuk petugas", "text", "", {
+            placeholder: "Masukkan revisi distribusi kepada petugas",
+          }),
+        ]}
+        label="Kirim permintaan"
+        busy={busy}
+        submit={(v) =>
+          runAction("request", { id: a.id, ...v }, "Permintaan revisi dikirim.")
+        }
+      />,
+    );
+  };
+
+  const openReviewRevisionModal = (a) => {
+    const ls = lines(a);
+    openModal(
+      "Tinjau revisi · " + person(a.person),
+      <>
+        <p style={{ marginBottom: 6 }}>
+          Usulan baru: <strong>{desc(ls, "quantity")}</strong>
+        </p>
+        <p style={{ marginTop: 0, marginBottom: 18 }}>
+          Alasan: {a.reply || "—"}
+        </p>
         <div className="actions">
-          {!staff && ["Usulan", "Direvisi"].includes(a.state) && (
-            <>
-              <button
-                type="button"
-                className="primary"
-                disabled={busy}
-                onClick={() =>
-                  runAction(
-                    "approve",
-                    { id },
-                    "Alokasi disetujui. Stok sudah dicadangkan.",
-                  )
-                }
-              >
-                Setujui alokasi
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  openFormModal(
-                    "Minta revisi · " + person(a.person),
-                    [field("note", "Catatan untuk petugas")],
-                    "request",
-                    { id },
-                    "Kirim permintaan",
-                  )
-                }
-              >
-                Minta revisi
-              </button>
-            </>
-          )}
-          {!staff &&
-            ["Sebagian", "Gagal", "Dijadwalkan ulang"].includes(a.state) && (
-              <button
-                type="button"
-                onClick={() =>
-                  openConfirmModal(
-                    "Batalkan sisa",
-                    "Lepaskan reservasi untuk bantuan yang belum diserahkan?",
-                    "cancel-rest",
-                    { id },
-                  )
-                }
-              >
-                Batalkan sisa
-              </button>
-            )}
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            onClick={() => openApproveWithModal(a)}
+          >
+            Setujui revisi
+          </button>
+          <button
+            type="button"
+            className="btn-outline"
+            disabled={busy}
+            onClick={() => openRequestRevisionModal(a)}
+          >
+            Minta revisi
+          </button>
         </div>
       </>,
     );
-  }
+  };
+
+  const openFilterDistribusiModal = (current, onPick) => {
+    const opts = [
+      ["", "Semua"],
+      ["Siap dikirim", "Siap dikirim"],
+      ["Selesai", "Selesai"],
+      ["Gagal", "Gagal"],
+    ];
+    openModal(
+      "Filter distribusi",
+      <div className="filter-grid">
+        {opts.map(([val, lbl]) => (
+          <button
+            key={lbl}
+            type="button"
+            className={current === val ? "primary" : "btn-outline"}
+            onClick={() => {
+              onPick(val);
+              setModal(null);
+            }}
+          >
+            {lbl}
+          </button>
+        ))}
+      </div>,
+    );
+  };
+
+  const openAllocReadyModal = (a) => {
+    const ls = lines(a);
+    openModal(
+      "Alokasi siap dikirim",
+      <>
+        <p>
+          <strong>
+            {code("AL", a.id)} · {person(a.person)}
+          </strong>
+        </p>
+        <p>{desc(ls, "quantity")} telah dicadangkan.</p>
+        <p className="hint">Status: {a.state}</p>
+        {["Sebagian", "Dijadwalkan ulang"].includes(a.state) && (
+          <div className="actions" style={{ marginTop: 16 }}>
+            <button
+              type="button"
+              className="btn-outline"
+              onClick={() =>
+                openConfirmModal(
+                  "Batalkan sisa",
+                  "Lepaskan reservasi untuk bantuan yang belum diserahkan?",
+                  "cancel-rest",
+                  { id: a.id },
+                )
+              }
+            >
+              Batalkan sisa
+            </button>
+          </div>
+        )}
+      </>,
+    );
+  };
+
+  const openDeliveryDetailModal = (d) => {
+    const a = state.allocations.find((x) => x.id === d.allocation);
+    const items = state.delivery_items.filter((l) => l.delivery === d.id);
+    openModal(
+      `Rincian penerimaan · ${a ? person(a.person) : "—"}`,
+      <>
+        <p>
+          <strong>
+            {a ? code("M", a.person) : "—"} · {code("DS", d.id)}
+          </strong>
+        </p>
+        <p>{desc(items, "quantity") || "—"}</p>
+        <p className="hint">
+          Status: {d.state}
+          {d.proof ? ` · Bukti: ${d.proof}` : ""}
+        </p>
+      </>,
+    );
+  };
+
+  const openSaveFollowupWithModal = async (d, followup, onDone) => {
+    const al = state.allocations.find((a) => a.id === d.allocation);
+    const ok = await runAction(
+      "follow",
+      { id: d.id, followup },
+      "Tindak lanjut tersimpan.",
+    );
+    if (ok) {
+      openModal(
+        "Tindak lanjut tersimpan",
+        <>
+          <p>
+            <strong>
+              {code("DS", d.id)} · {al ? person(al.person) : "—"}
+            </strong>
+          </p>
+          <p>{followup}</p>
+          <div className="actions" style={{ marginTop: 18 }}>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                setModal(null);
+                onDone?.();
+              }}
+            >
+              Daftar distribusi
+            </button>
+          </div>
+        </>,
+      );
+    }
+  };
+
+  const openPeriodReportModal = (onSelectArchive) => {
+    openModal(
+      "Pilih periode laporan",
+      <Form
+        label="Buka arsip periode"
+        busy={busy}
+        fields={[
+          field(
+            "period",
+            "Periode",
+            "month",
+            new Date().toISOString().slice(0, 7),
+          ),
+          field("region", "Wilayah", "text", "", {
+            options: [
+              ["", "Semua wilayah"],
+              ...[...new Set(state.recipients.map((p) => p.region))].map((x) => [
+                x,
+                x,
+              ]),
+            ],
+          }),
+        ]}
+        submit={async (v) => {
+          try {
+            const rows = await api("report?" + new URLSearchParams(v));
+            if (!rows.length) {
+              setModal(null);
+              onSelectArchive({
+                empty: true,
+                period: v.period,
+                region: v.region,
+              });
+              return;
+            }
+            const existing = state.report_archives.find(
+              (a) => a.period === v.period && a.region === (v.region || ""),
+            );
+            if (!existing) {
+              await runAction(
+                "archive",
+                { period: v.period, region: v.region || "" },
+                "Laporan otomatis diarsipkan.",
+              );
+            } else {
+              setModal(null);
+            }
+            onSelectArchive({
+              id: existing?.id,
+              period: v.period,
+              region: v.region || "",
+              rows,
+            });
+          } catch (e) {
+            setError(e.message);
+          }
+        }}
+      />,
+    );
+  };
+
+  const openArchiveRecipientDetail = (entry) => {
+    const rec = state.recipients.find((p) => p.name === entry.name);
+    openModal(
+      `Rincian penerimaan · ${entry.name}`,
+      <>
+        <p>
+          <strong>
+            {rec ? code("M", rec.id) : "—"} · {code("DS", entry.deliveryId)}
+          </strong>
+        </p>
+        <p>
+          Beras {entry.rice} kg dan air {entry.water} dus
+        </p>
+        <p className="hint">Status: {entry.state}</p>
+      </>,
+    );
+  };
 
   function openTransactionModal(id) {
     const d = state.deliveries.find((x) => x.id === id);
@@ -512,176 +716,18 @@ function App() {
             ["Tindak lanjut", d.followup],
           ]}
         />
-        {!staff &&
-          d.state === "Gagal" &&
-          !d.followup &&
-          a?.state === "Gagal" && (
-            <div className="actions">
-              <button
-                type="button"
-                className="primary"
-                onClick={() =>
-                  openFormModal(
-                    "Jadwalkan ulang",
-                    [field("followup", "Jadwal dan rencana untuk petugas")],
-                    "follow",
-                    { id },
-                  )
-                }
-              >
-                Tindak lanjut
-              </button>
-            </div>
-          )}
       </>,
     );
   }
 
-  function openReportPreview(data, period, region, archived = false) {
-    const totals = state.stock
-      .map(
-        (x) =>
-          `${x.name} ${data
-            .filter((r) => r.item === x.name)
-            .reduce((sum, r) => sum + r.quantity, 0)} ${x.unit}`,
-      )
-      .join(" · ");
-    openModal(
-      archived ? "Arsip laporan" : "Pratinjau laporan",
-      <>
-        <DetailGrid
-          items={[
-            ["Periode", period],
-            ["Wilayah", region || "Semua wilayah"],
-            ["Total tersalurkan", data.length ? totals : "—"],
-          ]}
-        />
-        <Table
-          heads={["Penerima", "Barang", "Diserahkan", "Status"]}
-          rows={data.map((r, i) => [
-            i,
-            r.name,
-            r.item,
-            `${r.quantity} ${r.unit}`,
-            <Badge s={r.state} />,
-          ])}
-          empty="Belum ada distribusi pada periode ini."
-        />
-        {!archived && !!data.length && (
-          <div className="actions">
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
-              onClick={() => runAction("archive", { period, region })}
-            >
-              Arsipkan laporan
-            </button>
-          </div>
-        )}
-      </>,
-    );
-  }
-
-  const openReportForm = () =>
-    openModal(
-      "Susun laporan baru",
-      <Form
-        label="Lihat pratinjau"
-        busy={busy}
-        fields={[
-          field(
-            "period",
-            "Periode",
-            "month",
-            new Date().toISOString().slice(0, 7),
-          ),
-          field("region", "Wilayah", "text", "", {
-            options: [
-              ["", "Semua wilayah"],
-              ...[...new Set(state.recipients.map((p) => p.region))].map((x) => [
-                x,
-                x,
-              ]),
-            ],
-          }),
-        ]}
-        submit={async (v) => {
-          try {
-            openReportPreview(
-              await api("report?" + new URLSearchParams(v)),
-              v.period,
-              v.region,
-            );
-          } catch (e) {
-            setError(e.message);
-          }
-        }}
-      />,
-    );
-
-  const allocTable = (list) => (
-    <Table
-      heads={["Alokasi", "Penerima", "Skor", "Bantuan", "Status"]}
-      rows={list
-        .slice()
-        .sort((a, b) => b.score - a.score)
-        .map((a) => [
-          a.id,
-          code("AL", a.id),
-          person(a.person),
-          a.score,
-          desc(lines(a), "quantity"),
-          <Badge s={a.state} />,
-        ])}
-      renderExpanded={(id) => {
-        const a = list.find((x) => x.id === id);
-        if (!a) return null;
-        return (
-          <>
-            <span className="expanded-hint">
-              {a.note
-                ? `Catatan: ${a.note}`
-                : `Sudah diserahkan: ${desc(lines(a), "delivered")}`}
-            </span>
-            <div className="row-actions">
-              <ActionButton
-                label="Tinjau"
-                onClick={() => openAllocationModal(a.id)}
-              />
-              {!staff && ["Usulan", "Direvisi"].includes(a.state) && (
-                <>
-                  <ActionButton
-                    label="Setujui alokasi"
-                    primary
-                    onClick={() =>
-                      runAction(
-                        "approve",
-                        { id: a.id },
-                        "Alokasi disetujui. Stok sudah dicadangkan.",
-                      )
-                    }
-                  />
-                  <ActionButton
-                    label="Minta revisi"
-                    onClick={() =>
-                      openFormModal(
-                        "Minta revisi · " + person(a.person),
-                        [field("note", "Catatan untuk petugas")],
-                        "request",
-                        { id: a.id },
-                        "Kirim permintaan",
-                      )
-                    }
-                  />
-                </>
-              )}
-            </div>
-          </>
-        );
-      }}
-    />
-  );
+  const activeRegions = [...new Set(state.recipients.map((p) => p.region))];
+  const reviewCount = state.allocations.filter((a) =>
+    ["Usulan", "Direvisi"].includes(a.state),
+  ).length;
+  const failedCount = state.allocations.filter((a) => a.state === "Gagal").length;
+  const lowStockLabel = lowStock.length
+    ? lowStock.map((x) => x.name).join(", ")
+    : "Aman";
 
   const metrics = staff
     ? [
@@ -692,22 +738,28 @@ function App() {
     : [
         [
           "Alokasi perlu ditinjau",
-          state.allocations.filter((a) =>
-            ["Usulan", "Direvisi"].includes(a.state),
-          ).length,
-          "Prioritas & alokasi",
+          `${reviewCount} usulan`,
+          "Prioritas dan rekomendasi",
         ],
         [
           "Distribusi gagal",
-          state.allocations.filter((a) => a.state === "Gagal").length,
+          `${failedCount} kasus`,
           "Distribusi",
           "Gagal",
         ],
-        ["Stok menipis", lowStock.length, "Stok bantuan"],
+        [
+          "Stok menipis",
+          lowStockLabel,
+          "Stok bantuan",
+          "",
+          lowStock.length === 1 ? { itemId: lowStock[0].id } : null,
+        ],
       ];
 
-  const activeRegions = [...new Set(state.recipients.map((p) => p.region))];
-  const showShellHeading = !(staff && PETUGAS_CUSTOM_HEADERS.has(page));
+  const showShellHeading = !(
+    (staff && PETUGAS_CUSTOM_HEADERS.has(page)) ||
+    (!staff && PENGELOLA_CUSTOM_HEADERS.has(page))
+  );
 
   return (
     <div className="app">
@@ -785,10 +837,12 @@ function App() {
             allocations={state.allocations}
             assessments={state.assessments}
             recipients={state.recipients}
+            deliveries={state.deliveries}
+            stock={state.stock}
+            lowStock={lowStock}
             helpers={helpers}
             regions={activeRegions}
             go={go}
-            allocTable={allocTable}
           />
         )}
 
@@ -860,10 +914,13 @@ function App() {
           />
         )}
 
-        {page === "Prioritas & alokasi" && (
+        {page === "Prioritas dan rekomendasi" && (
           <PrioritasAlokasiPage
             state={state}
             helpers={helpers}
+            initialDetail={pageDetail}
+            onClearDetail={() => setPageDetail(null)}
+            onBackHome={() => go("Beranda")}
             busy={busy}
             onScore={(region) =>
               runAction(
@@ -872,23 +929,9 @@ function App() {
                 "Prioritas dihitung dari asesmen tersinkron.",
               )
             }
-            onReview={openAllocationModal}
-            onApprove={(id) =>
-              runAction(
-                "approve",
-                { id },
-                "Alokasi disetujui. Stok sudah dicadangkan.",
-              )
-            }
-            onRequestRevision={(a) =>
-              openFormModal(
-                "Minta revisi · " + person(a.person),
-                [field("note", "Catatan untuk petugas")],
-                "request",
-                { id: a.id },
-                "Kirim permintaan",
-              )
-            }
+            onApproveWithModal={openApproveWithModal}
+            onRequestRevision={openRequestRevisionModal}
+            onReviewRevisionModal={openReviewRevisionModal}
           />
         )}
 
@@ -897,6 +940,8 @@ function App() {
             state={state}
             helpers={helpers}
             lowStock={lowStock}
+            initialDetail={pageDetail}
+            onClearDetail={() => setPageDetail(null)}
             onReceiveStock={() =>
               openFormModal(
                 "Catat stok masuk",
@@ -917,23 +962,10 @@ function App() {
                   ),
                 ],
                 "receive",
+                {},
+                "Simpan penerimaan",
               )
             }
-            onViewItem={(id) => {
-              const x = item(id);
-              if (!x) return;
-              openModal(
-                x.name,
-                <DetailGrid
-                  items={[
-                    ["Stok fisik", `${x.physical} ${x.unit}`],
-                    ["Dicadangkan", `${x.reserved} ${x.unit}`],
-                    ["Stok tersedia", `${x.physical - x.reserved} ${x.unit}`],
-                    ["Ambang menipis", `${x.minimum} ${x.unit}`],
-                  ]}
-                />,
-              );
-            }}
           />
         )}
 
@@ -942,24 +974,15 @@ function App() {
             state={state}
             helpers={helpers}
             initialFilter={pageFilter}
-            onReviewAlloc={openAllocationModal}
-            onCancelRest={(id) =>
-              openConfirmModal(
-                "Batalkan sisa",
-                "Lepaskan reservasi untuk bantuan yang belum diserahkan?",
-                "cancel-rest",
-                { id },
-              )
-            }
+            initialDetail={pageDetail}
+            onClearDetail={() => setPageDetail(null)}
+            onBackHome={() => go("Beranda")}
+            busy={busy}
+            onOpenFilterModal={openFilterDistribusiModal}
+            onOpenAllocReadyModal={openAllocReadyModal}
+            onOpenDeliveryModal={openDeliveryDetailModal}
+            onSaveFollowup={openSaveFollowupWithModal}
             onOpenTransaction={openTransactionModal}
-            onFollowup={(id) =>
-              openFormModal(
-                "Jadwalkan ulang",
-                [field("followup", "Jadwal dan rencana untuk petugas")],
-                "follow",
-                { id },
-              )
-            }
           />
         )}
 
@@ -972,18 +995,11 @@ function App() {
           />
         )}
 
-        {page === "Laporan & arsip" && (
+        {page === "Arsip laporan" && (
           <LaporanArsipPage
             state={state}
-            onNewReport={openReportForm}
-            onOpenArchive={(arc) =>
-              openReportPreview(
-                JSON.parse(arc.snapshot),
-                arc.period,
-                arc.region,
-                true,
-              )
-            }
+            onOpenPeriodModal={openPeriodReportModal}
+            onOpenRecipientDetail={openArchiveRecipientDetail}
           />
         )}
       </main>

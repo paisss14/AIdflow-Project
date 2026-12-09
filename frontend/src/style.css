@@ -579,3 +579,17 @@ form .primary {
     margin: 0 auto;
   }
 }
+
+.kv-input {
+  width: 100%;
+  max-width: 460px;
+}
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.filter-grid button {
+  text-align: left;
+}
