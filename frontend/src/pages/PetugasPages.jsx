@@ -4,14 +4,12 @@ import { Badge, Card, KeyValueList, Table } from "../components/Ui";
 
 export function DataMasyarakatPage({
   state,
-  busy,
-  onSavePerson,
+  onOpenAddPerson,
+  onOpenEditPerson,
   onDeletePerson,
 }) {
   const [regionFilter, setRegionFilter] = useState("");
   const [selectedId, setSelectedId] = useState(null);
-  const [formMode, setFormMode] = useState(null); // null | "add" | "edit"
-  const [formError, setFormError] = useState("");
   const regions = [...new Set(state.recipients.map((p) => p.region))];
 
   const assessByPerson = new Set(state.assessments.map((a) => a.person));
@@ -21,126 +19,13 @@ export function DataMasyarakatPage({
 
   const selectedPerson = state.recipients.find((p) => p.id === selectedId);
 
-  if (formMode) {
-    const editing = formMode === "edit" ? selectedPerson : null;
-    return (
-      <>
-        <h1>{editing ? "Ubah identitas" : "Tambah masyarakat"}</h1>
-        <p className="page-sub">
-          {editing ? `Perbarui identitas ${editing.name}` : "Pendataan keluarga baru"}
-        </p>
-        {formError && <p role="alert">{formError}</p>}
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setFormError("");
-            const fd = Object.fromEntries(new FormData(e.currentTarget));
-            if (!String(fd.name || "").trim() || !String(fd.region || "").trim()) {
-              setFormError("Nama lengkap dan wilayah wajib diisi.");
-              return;
-            }
-            const ok = await onSavePerson({
-              ...(editing ? { id: editing.id } : {}),
-              name: String(fd.name).trim(),
-              region: String(fd.region).trim(),
-              members: Number(fd.members || 1),
-              condition: String(fd.condition || "").trim(),
-            });
-            if (ok) {
-              setFormMode(null);
-            }
-          }}
-        >
-          <section className="kv-section">
-            <h2>{editing ? `Identitas · ${editing.name}` : "Identitas keluarga"}</h2>
-            <div className="kv-list">
-              <div className="kv-row">
-                <label className="kv-label" htmlFor="dm-name">Nama penerima</label>
-                <div className="kv-val">
-                  <input
-                    id="dm-name"
-                    name="name"
-                    type="text"
-                    className="kv-input"
-                    defaultValue={editing?.name || ""}
-                    placeholder="Isi nama lengkap penerima"
-                    required
-                  />
-                </div>
-              </div>
-              <div className="kv-row">
-                <label className="kv-label" htmlFor="dm-region">Wilayah</label>
-                <div className="kv-val">
-                  <input
-                    id="dm-region"
-                    name="region"
-                    type="text"
-                    className="kv-input"
-                    defaultValue={editing?.region || regions[0] || "Sukamaju"}
-                    placeholder="Contoh: Desa Sukamaju"
-                    required
-                  />
-                </div>
-              </div>
-              <div className="kv-row">
-                <label className="kv-label" htmlFor="dm-members">Jumlah anggota</label>
-                <div className="kv-val">
-                  <input
-                    id="dm-members"
-                    name="members"
-                    type="number"
-                    className="kv-input"
-                    min={1}
-                    max={999}
-                    defaultValue={editing?.members || ""}
-                    placeholder="Isi jumlah anggota"
-                    required
-                  />
-                </div>
-              </div>
-              <div className="kv-row">
-                <label className="kv-label" htmlFor="dm-condition">Kondisi</label>
-                <div className="kv-val">
-                  <input
-                    id="dm-condition"
-                    name="condition"
-                    type="text"
-                    className="kv-input"
-                    defaultValue={editing?.condition || ""}
-                    placeholder="Isi kondisi masyarakat"
-                  />
-                </div>
-              </div>
-            </div>
-          </section>
-          <div className="page-actions">
-            <button
-              type="button"
-              className="btn-outline"
-              disabled={busy}
-              onClick={() => {
-                setFormError("");
-                setFormMode(null);
-              }}
-            >
-              Batal
-            </button>
-            <button type="submit" className="primary" disabled={busy}>
-              {busy ? "Menyimpan…" : editing ? "Simpan perubahan" : "Simpan data"}
-            </button>
-          </div>
-        </form>
-      </>
-    );
-  }
-
   if (selectedPerson) {
     const hasAssess = assessByPerson.has(selectedPerson.id);
     return (
       <>
         <h1>{selectedPerson.name}</h1>
         <p className="page-sub">
-          Data masyarakat / {code("M", selectedPerson.id)}
+          {code("M", selectedPerson.id)} · {selectedPerson.region}
         </p>
         <KeyValueList
           title="Identitas keluarga"
@@ -148,7 +33,7 @@ export function DataMasyarakatPage({
             ["Nama penerima", selectedPerson.name],
             ["Wilayah", selectedPerson.region],
             ["Anggota keluarga", `${selectedPerson.members} orang`],
-            ["Kondisi", selectedPerson.condition || "—"],
+            ["Kondisi", selectedPerson.condition || "Isi kondisi masyarakat"],
           ]}
           note={`Status asesmen · ${hasAssess ? "Tersedia" : "Belum diisi"} · ${
             selectedPerson.synced
@@ -159,7 +44,7 @@ export function DataMasyarakatPage({
         <div className="page-actions">
           <button
             type="button"
-            className="btn-outline"
+            className="primary"
             onClick={() => setSelectedId(null)}
           >
             Kembali
@@ -167,7 +52,7 @@ export function DataMasyarakatPage({
           <button
             type="button"
             className="primary"
-            onClick={() => setFormMode("edit")}
+            onClick={() => onOpenEditPerson(selectedPerson)}
           >
             Ubah identitas
           </button>
@@ -210,10 +95,7 @@ export function DataMasyarakatPage({
         <button
           type="button"
           className="primary"
-          onClick={() => {
-            setFormError("");
-            setFormMode("add");
-          }}
+          onClick={() => onOpenAddPerson(regions[0] || "Sukamaju")}
         >
           + Tambah masyarakat
         </button>
@@ -237,25 +119,14 @@ export function DataMasyarakatPage({
 
 export function AsesmenPage({
   state,
-  busy,
   initialDetail,
   onClearDetail,
   onOpenAssessForm,
-  onSaveAssess,
-  onDeleteAssess,
   onBackHome,
 }) {
   const [selectedPersonId, setSelectedPersonId] = useState(
     initialDetail?.personId || null,
   );
-  const [draftForm, setDraftForm] = useState({
-    risk: 50,
-    impact: 50,
-    need: 50,
-    rice: 0,
-    water: 0,
-  });
-  const [draftError, setDraftError] = useState("");
 
   useEffect(() => {
     if (initialDetail?.personId) {
@@ -276,247 +147,11 @@ export function AsesmenPage({
   };
 
   const selectedPerson = state.recipients.find((p) => p.id === selectedPersonId);
-  const latestForSelected = selectedPerson
-    ? getLatestAssessment(selectedPerson.id)
-    : null;
-
-  useEffect(() => {
-    if (!selectedPerson) return;
-    setDraftError("");
-    setDraftForm({
-      risk: latestForSelected?.risk ?? 50,
-      impact: latestForSelected?.impact ?? 50,
-      need: latestForSelected?.need ?? 50,
-      rice: latestForSelected?.rice ?? 0,
-      water: latestForSelected?.water ?? 0,
-    });
-  }, [
-    selectedPerson?.id,
-    latestForSelected?.id,
-    latestForSelected?.risk,
-    latestForSelected?.impact,
-    latestForSelected?.need,
-    latestForSelected?.rice,
-    latestForSelected?.water,
-  ]);
 
   if (selectedPerson) {
-    const latest = latestForSelected;
+    const latest = getLatestAssessment(selectedPerson.id);
     const statusLabel = getStatusLabel(latest);
-    const isEditableDraft =
-      statusLabel === "Draf" || statusLabel === "Belum diisi";
-
-    const goBack = () => {
-      setSelectedPersonId(null);
-      setDraftError("");
-      if (initialDetail?.personId && onBackHome) {
-        onClearDetail?.();
-        onBackHome();
-      } else {
-        onClearDetail?.();
-      }
-    };
-
-    if (isEditableDraft) {
-      const previewScore = Math.round(
-        0.5 * Number(draftForm.risk || 0) +
-          0.3 * Number(draftForm.impact || 0) +
-          0.2 * Number(draftForm.need || 0),
-      );
-      const submitDraft = async (asDraft) => {
-        setDraftError("");
-        const totalHelp =
-          Number(draftForm.rice || 0) + Number(draftForm.water || 0);
-        if (totalHelp <= 0) {
-          setDraftError(
-            "Isi minimal satu jenis bantuan (beras atau air minum > 0).",
-          );
-          return;
-        }
-        const ok = await onSaveAssess(
-          {
-            id: latest?.state === "Draf" ? latest.id : undefined,
-            person: selectedPerson.id,
-            risk: Number(draftForm.risk || 0),
-            impact: Number(draftForm.impact || 0),
-            need: Number(draftForm.need || 0),
-            rice: Number(draftForm.rice || 0),
-            water: Number(draftForm.water || 0),
-            draft: asDraft,
-          },
-          asDraft
-            ? `Draf asesmen ${selectedPerson.name} tersimpan.`
-            : `Asesmen ${selectedPerson.name} masuk antrean sinkronisasi.`,
-        );
-        if (ok && !asDraft) {
-          setSelectedPersonId(null);
-          onClearDetail?.();
-        }
-      };
-
-      return (
-        <>
-          <h1>Asesmen kebutuhan</h1>
-          <p className="page-sub">
-            Pencatatan kebutuhan berdasarkan kunjungan lapangan
-          </p>
-          <div className="draft-banner">
-            <strong>
-              {statusLabel === "Draf"
-                ? "Status: Draf (data belum final)"
-                : "Status: Belum diisi (data baru)"}
-            </strong>
-            {statusLabel === "Draf"
-              ? "Asesmen ini masih tersimpan sebagai draf dan belum dikirim ke antrean sinkronisasi. Ubah nilai di bawah lalu simpan draf atau kirim ke antrean."
-              : "Penerima ini belum memiliki data asesmen. Lengkapi nilai di bawah lalu simpan sebagai draf atau kirim ke antrean."}
-          </div>
-          {draftError && <p role="alert">{draftError}</p>}
-          <section className="kv-section">
-            <h2>Asesmen {selectedPerson.name}</h2>
-            <div className="kv-list">
-              <div className="kv-row">
-                <span className="kv-label">Penerima</span>
-                <span className="kv-val">
-                  {code("M", selectedPerson.id)} · {selectedPerson.name}
-                </span>
-              </div>
-              <div className="kv-row">
-                <span className="kv-label">Kondisi</span>
-                <span className="kv-val">{selectedPerson.condition || "—"}</span>
-              </div>
-              <div className="kv-row">
-                <label className="kv-label" htmlFor="as-risk">
-                  Kerentanan (0–100)
-                </label>
-                <div className="kv-val">
-                  <input
-                    id="as-risk"
-                    type="number"
-                    className="kv-input"
-                    min={0}
-                    max={100}
-                    value={draftForm.risk}
-                    onChange={(e) =>
-                      setDraftForm((f) => ({ ...f, risk: e.target.value }))
-                    }
-                  />
-                </div>
-              </div>
-              <div className="kv-row">
-                <label className="kv-label" htmlFor="as-impact">
-                  Dampak (0–100)
-                </label>
-                <div className="kv-val">
-                  <input
-                    id="as-impact"
-                    type="number"
-                    className="kv-input"
-                    min={0}
-                    max={100}
-                    value={draftForm.impact}
-                    onChange={(e) =>
-                      setDraftForm((f) => ({ ...f, impact: e.target.value }))
-                    }
-                  />
-                </div>
-              </div>
-              <div className="kv-row">
-                <label className="kv-label" htmlFor="as-need">
-                  Kebutuhan (0–100)
-                </label>
-                <div className="kv-val">
-                  <input
-                    id="as-need"
-                    type="number"
-                    className="kv-input"
-                    min={0}
-                    max={100}
-                    value={draftForm.need}
-                    onChange={(e) =>
-                      setDraftForm((f) => ({ ...f, need: e.target.value }))
-                    }
-                  />
-                </div>
-              </div>
-              <div className="kv-row">
-                <label className="kv-label" htmlFor="as-rice">
-                  Kebutuhan beras (kg)
-                </label>
-                <div className="kv-val">
-                  <input
-                    id="as-rice"
-                    type="number"
-                    className="kv-input"
-                    min={0}
-                    value={draftForm.rice}
-                    onChange={(e) =>
-                      setDraftForm((f) => ({ ...f, rice: e.target.value }))
-                    }
-                  />
-                </div>
-              </div>
-              <div className="kv-row">
-                <label className="kv-label" htmlFor="as-water">
-                  Kebutuhan air minum (dus)
-                </label>
-                <div className="kv-val">
-                  <input
-                    id="as-water"
-                    type="number"
-                    className="kv-input"
-                    min={0}
-                    value={draftForm.water}
-                    onChange={(e) =>
-                      setDraftForm((f) => ({ ...f, water: e.target.value }))
-                    }
-                  />
-                </div>
-              </div>
-            </div>
-            <p className="sub-note">
-              Perkiraan skor prioritas: {previewScore} · Kunjungan lapangan ·{" "}
-              {selectedPerson.region}
-            </p>
-          </section>
-          <div className="page-actions">
-            <button
-              type="button"
-              className="btn-outline"
-              disabled={busy}
-              onClick={goBack}
-            >
-              Kembali
-            </button>
-            <button
-              type="button"
-              className="btn-outline"
-              disabled={busy}
-              onClick={() => submitDraft(true)}
-            >
-              Simpan sebagai draf
-            </button>
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
-              onClick={() => submitDraft(false)}
-            >
-              {busy ? "Menyimpan…" : "Kirim ke antrean"}
-            </button>
-            {latest?.state === "Draf" && onDeleteAssess && (
-              <button
-                type="button"
-                className="btn-outline"
-                disabled={busy}
-                onClick={() => onDeleteAssess(latest, selectedPerson, goBack)}
-              >
-                Hapus draf
-              </button>
-            )}
-          </div>
-        </>
-      );
-    }
+    const isUnfixed = statusLabel === "Draf" || statusLabel === "Belum diisi";
 
     return (
       <>
@@ -524,6 +159,16 @@ export function AsesmenPage({
         <p className="page-sub">
           Pencatatan kebutuhan berdasarkan kunjungan lapangan
         </p>
+        {isUnfixed && (
+          <div style={{ marginBottom: 14, display: "flex", alignItems: "center", gap: 10 }}>
+            <Badge s={statusLabel} />
+            <span className="hint" style={{ margin: 0 }}>
+              {statusLabel === "Draf"
+                ? "Data masih berupa draf dan belum final. Klik Simpan asesmen untuk mengubah atau mengirim ke antrean."
+                : "Data asesmen belum diisi. Klik Simpan asesmen untuk melengkapi."}
+            </span>
+          </div>
+        )}
         <KeyValueList
           title={`Asesmen ${selectedPerson.name}`}
           items={[
@@ -547,13 +192,30 @@ export function AsesmenPage({
           }`}
         />
         <div className="page-actions">
-          <button type="button" className="primary" onClick={goBack}>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              setSelectedPersonId(null);
+              if (initialDetail?.personId && onBackHome) {
+                onClearDetail?.();
+                onBackHome();
+              } else {
+                onClearDetail?.();
+              }
+            }}
+          >
             Kembali
           </button>
           <button
             type="button"
             className="primary"
-            onClick={() => onOpenAssessForm(null, selectedPerson.id)}
+            onClick={() =>
+              onOpenAssessForm(
+                latest && latest.state === "Draf" ? latest : null,
+                selectedPerson.id,
+              )
+            }
           >
             Simpan asesmen
           </button>

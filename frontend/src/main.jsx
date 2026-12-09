@@ -849,9 +849,44 @@ function App() {
         {page === "Data masyarakat" && (
           <DataMasyarakatPage
             state={state}
-            busy={busy}
-            onSavePerson={(payload) =>
-              runAction("person-save", payload, "Data penerima tersimpan.")
+            onOpenAddPerson={(defaultRegion) =>
+              openFormModal(
+                "Tambah masyarakat",
+                [
+                  field("name", "Nama penerima", "text", "", {
+                    placeholder: "Isi nama lengkap penerima",
+                  }),
+                  field("region", "Wilayah", "text", defaultRegion || "Sukamaju", {
+                    placeholder: "Contoh: Desa Sukamaju",
+                  }),
+                  count("members", "Jumlah anggota", 1, 999),
+                  field("condition", "Kondisi", "text", "", {
+                    optional: true,
+                    placeholder: "Isi kondisi masyarakat",
+                  }),
+                ],
+                "person-save",
+                {},
+                "Simpan data",
+              )
+            }
+            onOpenEditPerson={(p) =>
+              openFormModal(
+                `Ubah identitas · ${p.name}`,
+                [
+                  field("region", "Wilayah", "text", p.region, {
+                    placeholder: "Contoh: Desa Sukamaju",
+                  }),
+                  count("members", "Jumlah anggota", p.members, 999),
+                  field("condition", "Kondisi", "text", p.condition || "", {
+                    optional: true,
+                    placeholder: "Isi kondisi masyarakat",
+                  }),
+                ],
+                "person-save",
+                { id: p.id, name: p.name },
+                "Simpan perubahan",
+              )
             }
             onDeletePerson={(p, onDeleted) =>
               openConfirmModal(
@@ -868,21 +903,10 @@ function App() {
         {page === "Asesmen" && (
           <AsesmenPage
             state={state}
-            busy={busy}
             initialDetail={pageDetail}
             onClearDetail={() => setPageDetail(null)}
             onBackHome={() => go("Beranda")}
             onOpenAssessForm={(a, personId) => openAssessmentForm(a, personId)}
-            onSaveAssess={(payload, msg) => runAction("assess-save", payload, msg)}
-            onDeleteAssess={(a, p, onDeleted) =>
-              openConfirmModal(
-                "Hapus draf asesmen",
-                `Hapus draf asesmen untuk ${p.name}?`,
-                "assess-delete",
-                { id: a.id },
-                onDeleted,
-              )
-            }
           />
         )}
 
