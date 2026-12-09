@@ -9,10 +9,12 @@ export function BerandaPage({
   allocations,
   assessments = [],
   recipients = [],
+  deliveries = [],
+  stock = [],
+  lowStock = [],
   helpers,
   regions,
   go,
-  allocTable,
 }) {
   if (staff && helpers) {
     const { person } = helpers;
@@ -100,34 +102,85 @@ export function BerandaPage({
     );
   }
 
+  // Pengelola Beranda
+  const { person } = helpers;
+  const issues = [];
+
+  for (const s of lowStock) {
+    issues.push({
+      key: `stock-${s.id}`,
+      title: `${s.name} tersedia ${s.physical - s.reserved} ${s.unit}`,
+      detail: "Gudang utama",
+      status: "Menipis",
+      onClick: () =>
+        go("Stok bantuan", "", { itemId: s.id, fromHome: true }),
+    });
+  }
+
+  for (const al of allocations.filter((a) => a.state === "Direvisi")) {
+    issues.push({
+      key: `rev-${al.id}`,
+      title: `${code("AL", al.id)} · ${person(al.person)}`,
+      detail: "Revisi dari petugas",
+      status: "Direvisi",
+      onClick: () =>
+        go("Prioritas dan rekomendasi", "", { allocId: al.id, fromHome: true }),
+    });
+  }
+
+  for (const d of deliveries.filter(
+    (x) => x.state === "Gagal" && !x.followup,
+  )) {
+    const al = allocations.find((a) => a.id === d.allocation);
+    issues.push({
+      key: `del-${d.id}`,
+      title: `${code("DS", d.id)} · ${al ? person(al.person) : "—"}`,
+      detail: d.reason || "Kendala distribusi",
+      status: "Gagal",
+      onClick: () =>
+        go("Distribusi", "", { deliveryId: d.id, fromHome: true }),
+    });
+  }
+
   return (
     <>
       <p className="sub">
-        Ringkasan operasional bantuan masyarakat
-        {regions.length ? ` · Wilayah aktif: ${regions.join(", ")}` : ""}
+        Ringkasan operasional bantuan
+        {regions.length ? ` di ${regions.join(", ")}` : ""}
       </p>
       <div className="metrics">
-        {metrics.map(([title, val, targetPage, targetFilter]) => (
+        {metrics.map(([title, val, targetPage, targetFilter, detail]) => (
           <button
             key={title}
             type="button"
-            onClick={() => go(targetPage, targetFilter || "")}
+            onClick={() => go(targetPage, targetFilter || "", detail || null)}
           >
             <span className="metric-top">
               <span>{title}</span>
               <span className="metric-arrow" aria-hidden="true">
-                →
+                &rsaquo;
               </span>
             </span>
             <strong>{val}</strong>
           </button>
         ))}
       </div>
-      <Card
-        title="Alokasi terbaru"
-        subtitle="Klik salah satu baris untuk membuka pilihan aksi."
-      >
-        {allocTable(allocations.slice().reverse().slice(0, 10))}
+      <Card title="Perlu penanganan">
+        <Table
+          heads={["Masalah", "Rincian", "Status"]}
+          showArrow
+          rows={issues.map((it) => [
+            it.key,
+            it.title,
+            it.detail,
+            <Badge s={it.status} />,
+          ])}
+          onRow={(key) => {
+            const found = issues.find((it) => it.key === key);
+            if (found) found.onClick();
+          }}
+          empty="Semua operasional berjalan lancar."
+        />
       </Card>
     </>
   );
@@ -202,26 +255,11 @@ export function RiwayatPage({ state, helpers, staff, onOpenTransaction }) {
   return (
     <Card
       title="Riwayat penyerahan"
-      subtitle={`Menampilkan ${filtered.length} dari ${state.deliveries.length} transaksi. Klik baris untuk melihat aksi.`}
+      subtitle={`Menampilkan ${filtered.length} dari ${state.deliveries.length} transaksi.`}
     >
-      <div className="toolbar">
-        <label className="inline-label">
-          Filter periode
-          <input
-            type="month"
-            value={monthFilter}
-            onChange={(e) => setMonthFilter(e.target.value)}
-          />
-        </label>
-        {monthFilter && (
-          <ActionButton
-            label="Tampilkan semua"
-            onClick={() => setMonthFilter("")}
-          />
-        )}
-      </div>
       <Table
         heads={["Transaksi", "Penerima", "Tanggal", "Status"]}
+        showArrow
         rows={filtered
           .slice()
           .reverse()
@@ -235,18 +273,7 @@ export function RiwayatPage({ state, helpers, staff, onOpenTransaction }) {
               <Badge s={d.state} />,
             ];
           })}
-        renderExpanded={(id) => (
-          <>
-            <span className="expanded-hint">Transaksi {code("DS", id)}</span>
-            <div className="row-actions">
-              <ActionButton
-                label="Lihat rincian"
-                primary
-                onClick={() => onOpenTransaction(id)}
-              />
-            </div>
-          </>
-        )}
+        onRow={(id) => onOpenTransaction(id)}
         empty="Belum ada transaksi penyerahan pada periode ini."
       />
     </Card>
