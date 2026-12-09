@@ -26,9 +26,6 @@ export function PrioritasAlokasiPage({
   const { person, personObj, desc, lines } = helpers;
   const regions = [...new Set(state.recipients.map((p) => p.region))];
   const [selectedRegion, setSelectedRegion] = useState("");
-  const [criteria, setCriteria] = useState(
-    "Kerentanan, kondisi terdampak, kebutuhan",
-  );
   const [step, setStep] = useState("input"); // "input" | "list" | "detail"
   const [selectedAllocId, setSelectedAllocId] = useState(
     initialDetail?.allocId || null,
@@ -73,7 +70,7 @@ export function PrioritasAlokasiPage({
         p?.condition || "",
       ]
         .filter(Boolean)
-        .join(" · ") || criteria;
+        .join(" · ") || "Kerentanan, kondisi terdampak, kebutuhan";
 
     const canDecide = ["Usulan", "Direvisi"].includes(selectedAlloc.state);
     const hasRevisionReply =
@@ -212,16 +209,7 @@ export function PrioritasAlokasiPage({
           </div>
           <div className="kv-row">
             <span className="kv-label">Kriteria</span>
-            <div className="kv-val">
-              <input
-                aria-label="Kriteria"
-                type="text"
-                className="kv-input"
-                value={criteria}
-                onChange={(e) => setCriteria(e.target.value)}
-                placeholder="Masukkan kriteria atau catatan rekomendasi"
-              />
-            </div>
+            <span className="kv-val">Kerentanan, kondisi terdampak, kebutuhan</span>
           </div>
         </div>
         <p className="sub-note">

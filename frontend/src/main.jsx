@@ -868,10 +868,21 @@ function App() {
         {page === "Asesmen" && (
           <AsesmenPage
             state={state}
+            busy={busy}
             initialDetail={pageDetail}
             onClearDetail={() => setPageDetail(null)}
             onBackHome={() => go("Beranda")}
             onOpenAssessForm={(a, personId) => openAssessmentForm(a, personId)}
+            onSaveAssess={(payload, msg) => runAction("assess-save", payload, msg)}
+            onDeleteAssess={(a, p, onDeleted) =>
+              openConfirmModal(
+                "Hapus draf asesmen",
+                `Hapus draf asesmen untuk ${p.name}?`,
+                "assess-delete",
+                { id: a.id },
+                onDeleted,
+              )
+            }
           />
         )}
 

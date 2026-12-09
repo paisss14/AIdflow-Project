@@ -254,6 +254,10 @@ th {
   background: #fbecd4;
   color: #85521c;
 }
+.danger {
+  background: #fde2e1;
+  color: #9e221b;
+}
 .toolbar,
 .actions {
   display: flex;
@@ -592,4 +596,19 @@ form .primary {
 }
 .filter-grid button {
   text-align: left;
+}
+
+.draft-banner {
+  background: #fdf6e9;
+  border: 1px solid #f0d7a8;
+  color: #6b4416;
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin: 14px 0 20px;
+  font-size: 14px;
+}
+.draft-banner strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #85521c;
 }

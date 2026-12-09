@@ -142,18 +142,13 @@ export function Card({ title, subtitle, action, children }) {
 }
 
 export function Badge({ s }) {
-  return (
-    <span
-      className={
-        "badge " +
-        (/Gagal|revisi|Menipis|Sebagian|Antrean|Draf|Menunggu|Belum diisi/.test(s)
-          ? "warm"
-          : "")
-      }
-    >
-      {s}
-    </span>
-  );
+  const text = String(s || "");
+  const tone = /gagal/i.test(text)
+    ? "danger"
+    : /revisi|Menipis|Sebagian|Antrean|Draf|Menunggu|Belum diisi/.test(text)
+      ? "warm"
+      : "";
+  return <span className={`badge ${tone}`.trim()}>{s}</span>;
 }
 
 export function DetailGrid({ items }) {
